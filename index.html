@@ -1041,6 +1041,9 @@
         <!-- ========================================================
              SUB-VIEW 6: WIZARD FORMULIR PENDATAAN KELUARGA
              ======================================================== -->
+        <div id="sub_view_formulir" class="sub-view-admin hidden space-y-5">
+          <div class="bg-white rounded-none sm:rounded-3xl shadow-xl border border-slate-200 flex flex-col">
+
             <div class="sticky top-0 z-30 shadow-sm select-none">              
               <!-- Lapisan Atas: Gradasi Hijau Penuh -->
               <div class="bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white px-4 sm:px-5 py-3 rounded-none sm:rounded-t-3xl flex items-center justify-between">
@@ -1265,6 +1268,7 @@
                 </div>
               </div>
             </form>
+
           </div>
         </div>
 
@@ -8254,7 +8258,7 @@
       return null;
     }
 	
-	// ========================================================
+	  // ========================================================
     // UPLOAD EXCEL KELUARGA & ANGGOTA (DENGAN NORMALISASI KODE & PROTEKSI NIK)
     // ========================================================
     async function uploadDataKeluargaExcel(event) {
