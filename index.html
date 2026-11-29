@@ -3412,22 +3412,41 @@
         const kdKec = document.getElementById('rekap_kec').value;
         const kdDesa = document.getElementById('rekap_desa').value;
 
-        let query = supabaseClient.from('keluarga').select(`
-          nomor_kk, kode_kab, kode_kec, kode_desa, kode_dusun,
-          kb_03_sedang_hamil, kb_03_keinginan_anak_lagi, kb_04_sedang_kb, kb_07_jenis_kb,
-          pk_20_1_sumber_penerangan, pk_21_1_sumber_air_minum, pk_22_fasilitas_jamban, pk_26_kepemilikan_rumah,
-          anggota_keluarga (*)
-        `);
+        let semuaDataKeluarga = [];
+        let fromIdx = 0;
+        const step = 1000;
+        let adaDataLagi = true;
 
-        // Kueri fleksibel multi-format (01 vs 1)
-        if (kdKab) query = query.or(`kode_kab.eq.${kdKab},kode_kab.eq.${parseInt(kdKab, 10)}`);
-        if (kdKec) query = query.or(`kode_kec.eq.${kdKec},kode_kec.eq.${parseInt(kdKec, 10)}`);
-        if (kdDesa) query = query.or(`kode_desa.eq.${kdDesa},kode_desa.eq.${parseInt(kdDesa, 10)}`);
+        while (adaDataLagi) {
+          let query = supabaseClient.from('keluarga').select(`
+            kode_keluarga, nomor_kk, kode_kab, kode_kec, kode_desa, kode_dusun,
+            kb_03_sedang_hamil, kb_03_keinginan_anak_lagi, kb_04_sedang_kb, kb_07_jenis_kb,
+            pk_20_1_sumber_penerangan, pk_21_1_sumber_air_minum, pk_22_fasilitas_jamban, pk_26_kepemilikan_rumah,
+            anggota_keluarga (*)
+          `)
+          .order('kode_keluarga', { ascending: true })
+          .range(fromIdx, fromIdx + step - 1);
 
-        const { data: dataKeluarga, error } = await query;
-        if (error) throw error;
+          // Kueri fleksibel multi-format (01 vs 1)
+          if (kdKab) query = query.or(`kode_kab.eq.${kdKab},kode_kab.eq.${parseInt(kdKab, 10)}`);
+          if (kdKec) query = query.or(`kode_kec.eq.${kdKec},kode_kec.eq.${parseInt(kdKec, 10)}`);
+          if (kdDesa) query = query.or(`kode_desa.eq.${kdDesa},kode_desa.eq.${parseInt(kdDesa, 10)}`);
 
-        prosesAgregasiRekap(dataKeluarga || [], kdKec, kdDesa);
+          const { data: batch, error } = await query;
+          if (error) throw error;
+
+          if (batch && batch.length > 0) {
+            semuaDataKeluarga = semuaDataKeluarga.concat(batch);
+            fromIdx += step;
+            if (batch.length < step) {
+              adaDataLagi = false;
+            }
+          } else {
+            adaDataLagi = false;
+          }
+        }
+
+        prosesAgregasiRekap(semuaDataKeluarga, kdKec, kdDesa);
         Swal.close();
 
       } catch (err) {
