@@ -6518,28 +6518,69 @@
         const kdDusun = document.getElementById('bnba_lap_dusun')?.value;
         const noRt = document.getElementById('bnba_lap_rt')?.value;
 
-        let query = supabaseClient.from('keluarga').select(`
-          kode_keluarga, nomor_kk, nama_kk, nik_kk,
-          kode_prov, kode_kab, kode_kec, kode_desa, kode_dusun, rt,
-          kb_03_sedang_hamil, kb_03_usia_kehamilan, kb_03_keinginan_anak_lagi,
-          kb_04_sedang_kb, kb_07_jenis_kb, kb_06_alasan_tidak_kb,
-          pk_17_1_jenis_atap, pk_18_1_jenis_dinding, pk_19_1_jenis_lantai,
-          pk_20_1_sumber_penerangan, pk_21_1_sumber_air_minum, pk_22_fasilitas_jamban,
-          pk_25_bahan_bakar_masak, pk_26_kepemilikan_rumah,
-          anggota_keluarga (*)
-        `).order('kode_keluarga', { ascending: true });
+        let semuaDataKeluarga = [];
+        let fromIdx = 0;
+        const step = 1000;
+        let adaDataLagi = true;
 
-        // Filter multi-format (menghindari hasil tidak ditemukan)
-        if (kdKab) query = query.or(`kode_kab.eq.${kdKab},kode_kab.eq.${parseInt(kdKab, 10)}`);
-        if (kdKec) query = query.or(`kode_kec.eq.${kdKec},kode_kec.eq.${parseInt(kdKec, 10)}`);
-        if (kdDesa) query = query.or(`kode_desa.eq.${kdDesa},kode_desa.eq.${parseInt(kdDesa, 10)}`);
-        if (kdDusun) query = query.or(`kode_dusun.eq.${kdDusun},kode_dusun.eq.${parseInt(kdDusun, 10)}`);
-        if (noRt) query = query.or(`rt.eq.${noRt},rt.eq.${parseInt(noRt, 10)}`);
+        while (adaDataLagi) {
+          let query = supabaseClient.from('keluarga').select(`
+            kode_keluarga, nomor_kk, nama_kk, nik_kk,
+            kode_prov, kode_kab, kode_kec, kode_desa, kode_dusun, rt,
+            kb_03_sedang_hamil, kb_03_usia_kehamilan, kb_03_keinginan_anak_lagi,
+            kb_04_sedang_kb, kb_07_jenis_kb, kb_06_alasan_tidak_kb,
+            pk_17_1_jenis_atap, pk_18_1_jenis_dinding, pk_19_1_jenis_lantai,
+            pk_20_1_sumber_penerangan, pk_21_1_sumber_air_minum, pk_22_fasilitas_jamban,
+            pk_25_bahan_bakar_masak, pk_26_kepemilikan_rumah,
+            anggota_keluarga (*)
+          `)
+          .order('kode_keluarga', { ascending: true })
+          .range(fromIdx, fromIdx + step - 1);
 
-        const { data: dataKeluarga, error } = await query;
-        if (error) throw error;
+          // Saring tingkat Kab/Kec/Desa di database (Dusun & RT disaring setelah normalisasi)
+          if (kdKab) query = query.or(`kode_kab.eq.${kdKab},kode_kab.eq.${parseInt(kdKab, 10)}`);
+          if (kdKec) query = query.or(`kode_kec.eq.${kdKec},kode_kec.eq.${parseInt(kdKec, 10)}`);
+          if (kdDesa) query = query.or(`kode_desa.eq.${kdDesa},kode_desa.eq.${parseInt(kdDesa, 10)}`);
 
-        prosesPenyaringanBnba(dataKeluarga || [], kategori, subItem);
+          const { data: batch, error } = await query;
+          if (error) throw error;
+
+          if (batch && batch.length > 0) {
+            semuaDataKeluarga = semuaDataKeluarga.concat(batch);
+            fromIdx += step;
+            if (batch.length < step) adaDataLagi = false;
+          } else {
+            adaDataLagi = false;
+          }
+        }
+
+        // Helper normalisasi angka kode wilayah (kebal spasi, leading zero, kode panjang, & desimal)
+        const normalisasiKodeAngka = (val, maxDigit) => {
+          const bersih = String(val || '').trim();
+          if (!bersih) return NaN;
+          const potong = (maxDigit && bersih.length > maxDigit && !bersih.includes('.'))
+            ? bersih.slice(-maxDigit)
+            : bersih;
+          return parseInt(potong, 10);
+        };
+
+        let dataTersaring = semuaDataKeluarga;
+
+        if (kdDusun) {
+          const targetDusunInt = normalisasiKodeAngka(kdDusun, 4);
+          dataTersaring = dataTersaring.filter(k =>
+            normalisasiKodeAngka(k.kode_dusun, 4) === targetDusunInt
+          );
+        }
+
+        if (noRt) {
+          const targetRtInt = normalisasiKodeAngka(noRt, 3);
+          dataTersaring = dataTersaring.filter(k =>
+            normalisasiKodeAngka(k.rt, 3) === targetRtInt
+          );
+        }
+
+        prosesPenyaringanBnba(dataTersaring, kategori, subItem);
         Swal.close();
 
       } catch (err) {
