@@ -3446,7 +3446,7 @@
           }
         }
 
-        prosesAgregasiRekap(semuaDataKeluarga, kdKec, kdDesa);
+        prosesAgregasiRekap(semuaDataKeluarga, kdKab, kdKec, kdDesa);
         Swal.close();
 
       } catch (err) {
@@ -3455,56 +3455,92 @@
       }
     }
 
-    function prosesAgregasiRekap(listKeluarga, filterKec, filterDesa) {
+    function prosesAgregasiRekap(listKeluarga, filterKab, filterKec, filterDesa) {
       const agregatMap = new Map();
       let totKK = 0, totJiwa = 0, totPUS = 0, totPA = 0, totUnmet = 0, totBaduta = 0, totBalita = 0;
 
       listKeluarga.forEach(k => {
         totKK++;
 
+        const cleanKab   = String(k.kode_kab || '').trim();
+        const cleanKec   = String(k.kode_kec || '').trim();
+        const cleanDesa  = String(k.kode_desa || '').trim();
+        const cleanDusun = String(k.kode_dusun || '').trim();
+
+        const intKab  = parseInt(cleanKab, 10);
+        const intKec  = parseInt(cleanKec, 10);
+        const intDesa = parseInt(cleanDesa, 10);
+        const intDsn  = parseInt(cleanDusun, 10);
+
+        const padKab  = !isNaN(intKab)  ? String(intKab).padStart(2, '0')  : '99';
+        const padKec  = !isNaN(intKec)  ? String(intKec).padStart(2, '0')  : '99';
+        const padDesa = !isNaN(intDesa) ? String(intDesa).padStart(4, '0') : '9999';
+        const padDsn  = !isNaN(intDsn)  ? String(intDsn).padStart(4, '0')  : '9999';
+
         let groupKey = '';
         let groupNama = '';
+        let kodeUrut = '';
 
         if (filterDesa) {
-          const cleanDusun = String(k.kode_dusun || '').trim();
-          const intDesa = parseInt(k.kode_desa, 10);
-          const intDsn = parseInt(cleanDusun, 10);
-
-          groupKey = `${k.kode_desa}_${cleanDusun || '0000'}`;
-
-          // Pencocokan fleksibel abaikan leading zero
-          const wilObj = (rawWilayahList || []).find(w => {
-            return parseInt(w.kode_desa, 10) === intDesa && 
-                   parseInt(w.kode_dusun, 10) === intDsn;
-          });
+          // Jenjang Dusun -> contoh: JELATENG TIMUR
+          groupKey = `${intDesa}_${isNaN(intDsn) ? '0' : intDsn}`;
+          kodeUrut = `${padKab}_${padKec}_${padDesa}_${padDsn}`;
+          const wilObj = (rawWilayahList || []).find(w =>
+            parseInt(w.kode_kec, 10) === intKec &&
+            parseInt(w.kode_desa, 10) === intDesa &&
+            parseInt(w.kode_dusun, 10) === intDsn
+          ) || (rawWilayahList || []).find(w =>
+            parseInt(w.kode_desa, 10) === intDesa &&
+            parseInt(w.kode_dusun, 10) === intDsn
+          );
 
           const namaDusunAsli = wilObj ? (wilObj.dusun || wilObj.nama_dusun) : null;
-          const kodePadded = cleanDusun.padStart(4, '0');
-
-          groupNama = namaDusunAsli 
-            ? `Dusun ${namaDusunAsli.toUpperCase()} [${kodePadded}]` 
-            : (cleanDusun ? `Dusun ${kodePadded}` : 'Dusun -');
-        } else {
-          const cleanKec = String(k.kode_kec || '').trim();
-          const cleanDesa = String(k.kode_desa || '').trim();
-          const intKec = parseInt(cleanKec, 10);
-          const intDesa = parseInt(cleanDesa, 10);
-
-          groupKey = `${cleanKec}_${cleanDesa}`;
-
-          const wilObj = (rawWilayahList || []).find(w => {
-            return parseInt(w.kode_kec, 10) === intKec && 
-                   parseInt(w.kode_desa, 10) === intDesa;
-          });
+          groupNama = namaDusunAsli
+            ? namaDusunAsli.toUpperCase()
+            : (cleanDusun ? cleanDusun.padStart(4, '0') : '-');
+        } else if (filterKec) {
+          // Jenjang Desa -> contoh: SEKOTONG TIMUR
+          groupKey = `${intKec}_${intDesa}`;
+          kodeUrut = `${padKab}_${padKec}_${padDesa}`;
+          const wilObj = (rawWilayahList || []).find(w =>
+            parseInt(w.kode_kec, 10) === intKec &&
+            parseInt(w.kode_desa, 10) === intDesa
+          );
 
           const namaDesaAsli = wilObj ? (wilObj.desa || wilObj.nama_desa) : null;
-          groupNama = namaDesaAsli 
-            ? `Desa ${namaDesaAsli.toUpperCase()}` 
-            : `Desa ${cleanDesa.padStart(4, '0')}`;
+          groupNama = namaDesaAsli
+            ? namaDesaAsli.toUpperCase()
+            : (cleanDesa ? cleanDesa.padStart(4, '0') : '-');
+        } else if (filterKab) {
+          // Jenjang Kecamatan -> contoh: LEMBAR
+          groupKey = `${intKab}_${intKec}`;
+          kodeUrut = `${padKab}_${padKec}`;
+          const wilObj = (rawWilayahList || []).find(w =>
+            parseInt(w.kode_kab, 10) === intKab &&
+            parseInt(w.kode_kec, 10) === intKec
+          );
+
+          const namaKecAsli = wilObj ? (wilObj.kecamatan || wilObj.nama_kecamatan) : null;
+          groupNama = namaKecAsli
+            ? namaKecAsli.toUpperCase()
+            : (cleanKec ? cleanKec.padStart(2, '0') : '-');
+        } else {
+          // Jenjang Kabupaten -> contoh: LOMBOK BARAT
+          groupKey = `${intKab}`;
+          kodeUrut = `${padKab}`;
+          const wilObj = (rawWilayahList || []).find(w =>
+            parseInt(w.kode_kab, 10) === intKab
+          );
+
+          const namaKabAsli = wilObj ? (wilObj.kabupaten || wilObj.nama_kabupaten) : null;
+          groupNama = namaKabAsli
+            ? namaKabAsli.toUpperCase()
+            : (cleanKab ? cleanKab.padStart(2, '0') : '-');
         }
 
         if (!agregatMap.has(groupKey)) {
           agregatMap.set(groupKey, {
+            kode_urut: kodeUrut,
             wilayah: groupNama,
             total_kk: 0, jiwa_l: 0, jiwa_p: 0, jiwa_total: 0,
             baduta: 0, balita: 0, wus: 0, jkn_ada: 0, jkn_tidak: 0,
@@ -3518,6 +3554,9 @@
         const grup = agregatMap.get(groupKey);
         grup.total_kk++;
 
+        const isHamil = (k.kb_03_sedang_hamil === true || String(k.kb_03_sedang_hamil).toLowerCase() === 'true' || String(k.kb_03_sedang_hamil) === '1');
+        const sedangKB = (k.kb_04_sedang_kb === true || String(k.kb_04_sedang_kb).toLowerCase() === 'true' || String(k.kb_04_sedang_kb) === '1');
+
         const listAng = k.anggota_keluarga || [];
         const istri = listAng.find(a => String(a.hubungan_dengan_kk) === '2');
         let usiaIstri = 0;
@@ -3527,7 +3566,7 @@
           usiaIstri = hitungUsiaTahun(istri.tanggal_lahir);
           const isKawin = ['2', '3'].includes(String(istri.status_perkawinan || ''));
           isPUS = isKawin && (usiaIstri >= 10 && usiaIstri <= 49);
-        } else if (k.kb_04_sedang_kb) {
+        } else if (sedangKB) {
           isPUS = true;
         }
 
@@ -3536,8 +3575,6 @@
           grup.pus++;
         }
 
-        const isHamil = (k.kb_03_sedang_hamil === true || String(k.kb_03_sedang_hamil).toLowerCase() === 'true' || String(k.kb_03_sedang_hamil) === '1');
-        const sedangKB = (k.kb_04_sedang_kb === true || String(k.kb_04_sedang_kb).toLowerCase() === 'true' || String(k.kb_04_sedang_kb) === '1');
         const alkon = String(k.kb_07_jenis_kb || '');
         const isMKJP = ['1', '2', '3', '4'].includes(alkon);
 
@@ -3596,17 +3633,21 @@
         else grup.rumah_bukan_sendiri++;
       });
 
-      document.getElementById('kpi_total_kk').innerText = totKK;
-      document.getElementById('kpi_total_jiwa').innerText = totJiwa;
-      document.getElementById('kpi_total_pus').innerText = totPUS;
-      document.getElementById('kpi_total_pa').innerText = totPA;
+      document.getElementById('kpi_total_kk').innerText = totKK.toLocaleString('id-ID');
+      document.getElementById('kpi_total_jiwa').innerText = totJiwa.toLocaleString('id-ID');
+      document.getElementById('kpi_total_pus').innerText = totPUS.toLocaleString('id-ID');
+      document.getElementById('kpi_total_pa').innerText = totPA.toLocaleString('id-ID');
       document.getElementById('kpi_persen_pa').innerText = totPUS > 0 ? `${((totPA / totPUS) * 100).toFixed(1)}% dari PUS` : '0%';
-      document.getElementById('kpi_total_unmet').innerText = totUnmet;
+      document.getElementById('kpi_total_unmet').innerText = totUnmet.toLocaleString('id-ID');
       document.getElementById('kpi_persen_unmet').innerText = totPUS > 0 ? `${((totUnmet / totPUS) * 100).toFixed(1)}% dari PUS` : '0%';
-      document.getElementById('kpi_baduta').innerText = totBaduta;
-      document.getElementById('kpi_balita').innerText = totBalita;
+      document.getElementById('kpi_baduta').innerText = totBaduta.toLocaleString('id-ID');
+      document.getElementById('kpi_balita').innerText = totBalita.toLocaleString('id-ID');
 
-      dataRekapAgregat = Array.from(agregatMap.values());
+      // Urutkan otomatis sesuai kode wilayah (Kabupaten -> Kecamatan -> Desa -> Dusun)
+      dataRekapAgregat = Array.from(agregatMap.values()).sort((a, b) =>
+        String(a.kode_urut || '').localeCompare(String(b.kode_urut || ''), undefined, { numeric: true })
+      );
+
       renderSemuaTabelRekap();
     }
 
@@ -3623,24 +3664,56 @@
         return;
       }
 
+      const fmt = (n) => (Number(n) || 0).toLocaleString('id-ID');
+      const tot = {
+        total_kk: 0, jiwa_l: 0, jiwa_p: 0, jiwa_total: 0,
+        baduta: 0, balita: 0, wus: 0, jkn_ada: 0, jkn_tidak: 0
+      };
+
       let html = '';
       dataRekapAgregat.forEach((r, idx) => {
+        tot.total_kk   += r.total_kk;
+        tot.jiwa_l     += r.jiwa_l;
+        tot.jiwa_p     += r.jiwa_p;
+        tot.jiwa_total += r.jiwa_total;
+        tot.baduta     += r.baduta;
+        tot.balita     += r.balita;
+        tot.wus        += r.wus;
+        tot.jkn_ada    += r.jkn_ada;
+        tot.jkn_tidak  += r.jkn_tidak;
+
         html += `
           <tr class="hover:bg-slate-50 transition border-b text-center">
             <td class="p-2.5 font-bold text-slate-500">${idx + 1}</td>
             <td class="p-2.5 text-left font-bold text-slate-800">${r.wilayah}</td>
-            <td class="p-2.5 font-black text-slate-700">${r.total_kk}</td>
-            <td class="p-2 border-l text-slate-600">${r.jiwa_l}</td>
-            <td class="p-2 text-slate-600">${r.jiwa_p}</td>
-            <td class="p-2 font-bold text-indigo-700">${r.jiwa_total}</td>
-            <td class="p-2 border-l font-bold text-amber-700">${r.baduta}</td>
-            <td class="p-2 font-bold text-amber-800">${r.balita}</td>
-            <td class="p-2 font-bold text-pink-700">${r.wus}</td>
-            <td class="p-2 border-l text-emerald-700 font-semibold">${r.jkn_ada}</td>
-            <td class="p-2 text-rose-600 font-semibold">${r.jkn_tidak}</td>
+            <td class="p-2.5 font-black text-slate-700">${fmt(r.total_kk)}</td>
+            <td class="p-2 border-l text-slate-600">${fmt(r.jiwa_l)}</td>
+            <td class="p-2 text-slate-600">${fmt(r.jiwa_p)}</td>
+            <td class="p-2 font-bold text-indigo-700">${fmt(r.jiwa_total)}</td>
+            <td class="p-2 border-l font-bold text-amber-700">${fmt(r.baduta)}</td>
+            <td class="p-2 font-bold text-amber-800">${fmt(r.balita)}</td>
+            <td class="p-2 font-bold text-pink-700">${fmt(r.wus)}</td>
+            <td class="p-2 border-l text-emerald-700 font-semibold">${fmt(r.jkn_ada)}</td>
+            <td class="p-2 text-rose-600 font-semibold">${fmt(r.jkn_tidak)}</td>
           </tr>
         `;
       });
+
+      html += `
+        <tr class="bg-slate-100 font-black text-center border-t-2 border-slate-300 sticky bottom-0">
+          <td colspan="2" class="p-2.5 text-left text-slate-900 uppercase">TOTAL</td>
+          <td class="p-2.5 text-slate-900">${fmt(tot.total_kk)}</td>
+          <td class="p-2 border-l text-slate-800">${fmt(tot.jiwa_l)}</td>
+          <td class="p-2 text-slate-800">${fmt(tot.jiwa_p)}</td>
+          <td class="p-2 text-indigo-800">${fmt(tot.jiwa_total)}</td>
+          <td class="p-2 border-l text-amber-800">${fmt(tot.baduta)}</td>
+          <td class="p-2 text-amber-900">${fmt(tot.balita)}</td>
+          <td class="p-2 text-pink-800">${fmt(tot.wus)}</td>
+          <td class="p-2 border-l text-emerald-800">${fmt(tot.jkn_ada)}</td>
+          <td class="p-2 text-rose-700">${fmt(tot.jkn_tidak)}</td>
+        </tr>
+      `;
+
       tbody.innerHTML = html;
     }
 
@@ -3651,25 +3724,58 @@
         return;
       }
 
+      const fmt = (n) => (Number(n) || 0).toLocaleString('id-ID');
+      const tot = {
+        pus: 0, hamil: 0, mkjp: 0, non_mkjp: 0, total_pa: 0,
+        ias: 0, iat: 0, tial: 0, unmet: 0
+      };
+
       let html = '';
       dataRekapAgregat.forEach((r, idx) => {
+        tot.pus      += r.pus;
+        tot.hamil    += r.hamil;
+        tot.mkjp     += r.mkjp;
+        tot.non_mkjp += r.non_mkjp;
+        tot.total_pa += r.total_pa;
+        tot.ias      += r.ias;
+        tot.iat      += r.iat;
+        tot.tial     += r.tial;
+        tot.unmet    += r.unmet;
+
         const persenUnmet = r.pus > 0 ? ((r.unmet / r.pus) * 100).toFixed(1) : 0;
         html += `
           <tr class="hover:bg-slate-50 transition border-b text-center">
             <td class="p-2.5 font-bold text-slate-500">${idx + 1}</td>
             <td class="p-2.5 text-left font-bold text-slate-800">${r.wilayah}</td>
-            <td class="p-2.5 font-black text-slate-700">${r.pus}</td>
-            <td class="p-2.5 font-bold text-purple-700">${r.hamil}</td>
-            <td class="p-2 border-l font-bold text-emerald-700">${r.mkjp}</td>
-            <td class="p-2 font-bold text-teal-700">${r.non_mkjp}</td>
-            <td class="p-2 font-black text-emerald-800 bg-emerald-50/50">${r.total_pa}</td>
-            <td class="p-2 border-l text-blue-700">${r.ias}</td>
-            <td class="p-2 text-amber-700">${r.iat}</td>
-            <td class="p-2 text-rose-700">${r.tial}</td>
+            <td class="p-2.5 font-black text-slate-700">${fmt(r.pus)}</td>
+            <td class="p-2.5 font-bold text-purple-700">${fmt(r.hamil)}</td>
+            <td class="p-2 border-l font-bold text-emerald-700">${fmt(r.mkjp)}</td>
+            <td class="p-2 font-bold text-teal-700">${fmt(r.non_mkjp)}</td>
+            <td class="p-2 font-black text-emerald-800 bg-emerald-50/50">${fmt(r.total_pa)}</td>
+            <td class="p-2 border-l text-blue-700">${fmt(r.ias)}</td>
+            <td class="p-2 text-amber-700">${fmt(r.iat)}</td>
+            <td class="p-2 text-rose-700">${fmt(r.tial)}</td>
             <td class="p-2 border-l font-black text-rose-700">${persenUnmet}%</td>
           </tr>
         `;
       });
+
+      const totPersenUnmet = tot.pus > 0 ? ((tot.unmet / tot.pus) * 100).toFixed(1) : 0;
+      html += `
+        <tr class="bg-slate-100 font-black text-center border-t-2 border-slate-300 sticky bottom-0">
+          <td colspan="2" class="p-2.5 text-left text-slate-900 uppercase">TOTAL</td>
+          <td class="p-2.5 text-slate-900">${fmt(tot.pus)}</td>
+          <td class="p-2.5 text-purple-800">${fmt(tot.hamil)}</td>
+          <td class="p-2 border-l text-emerald-800">${fmt(tot.mkjp)}</td>
+          <td class="p-2 text-teal-800">${fmt(tot.non_mkjp)}</td>
+          <td class="p-2 text-emerald-900 bg-emerald-100/70">${fmt(tot.total_pa)}</td>
+          <td class="p-2 border-l text-blue-800">${fmt(tot.ias)}</td>
+          <td class="p-2 text-amber-800">${fmt(tot.iat)}</td>
+          <td class="p-2 text-rose-800">${fmt(tot.tial)}</td>
+          <td class="p-2 border-l text-rose-800">${totPersenUnmet}%</td>
+        </tr>
+      `;
+
       tbody.innerHTML = html;
     }
 
@@ -3680,24 +3786,58 @@
         return;
       }
 
+      const fmt = (n) => (Number(n) || 0).toLocaleString('id-ID');
+      const tot = {
+        total_kk: 0, air_layak: 0, air_tdk_layak: 0,
+        jamban_layak: 0, jamban_tdk_layak: 0,
+        listrik_pln: 0, listrik_non_pln: 0,
+        rumah_sendiri: 0, rumah_bukan_sendiri: 0
+      };
+
       let html = '';
       dataRekapAgregat.forEach((r, idx) => {
+        tot.total_kk            += r.total_kk;
+        tot.air_layak           += r.air_layak;
+        tot.air_tdk_layak       += r.air_tdk_layak;
+        tot.jamban_layak        += r.jamban_layak;
+        tot.jamban_tdk_layak    += r.jamban_tdk_layak;
+        tot.listrik_pln         += r.listrik_pln;
+        tot.listrik_non_pln     += r.listrik_non_pln;
+        tot.rumah_sendiri       += r.rumah_sendiri;
+        tot.rumah_bukan_sendiri += r.rumah_bukan_sendiri;
+
         html += `
           <tr class="hover:bg-slate-50 transition border-b text-center">
             <td class="p-2.5 font-bold text-slate-500">${idx + 1}</td>
             <td class="p-2.5 text-left font-bold text-slate-800">${r.wilayah}</td>
-            <td class="p-2.5 font-black text-slate-700">${r.total_kk}</td>
-            <td class="p-2 border-l font-semibold text-emerald-700">${r.air_layak}</td>
-            <td class="p-2 font-semibold text-rose-600">${r.air_tdk_layak}</td>
-            <td class="p-2 border-l font-semibold text-emerald-700">${r.jamban_layak}</td>
-            <td class="p-2 font-semibold text-rose-600">${r.jamban_tdk_layak}</td>
-            <td class="p-2 border-l font-semibold text-emerald-700">${r.listrik_pln}</td>
-            <td class="p-2 font-semibold text-rose-600">${r.listrik_non_pln}</td>
-            <td class="p-2 border-l font-semibold text-emerald-700">${r.rumah_sendiri}</td>
-            <td class="p-2 font-semibold text-slate-600">${r.rumah_bukan_sendiri}</td>
+            <td class="p-2.5 font-black text-slate-700">${fmt(r.total_kk)}</td>
+            <td class="p-2 border-l font-semibold text-emerald-700">${fmt(r.air_layak)}</td>
+            <td class="p-2 font-semibold text-rose-600">${fmt(r.air_tdk_layak)}</td>
+            <td class="p-2 border-l font-semibold text-emerald-700">${fmt(r.jamban_layak)}</td>
+            <td class="p-2 font-semibold text-rose-600">${fmt(r.jamban_tdk_layak)}</td>
+            <td class="p-2 border-l font-semibold text-emerald-700">${fmt(r.listrik_pln)}</td>
+            <td class="p-2 font-semibold text-rose-600">${fmt(r.listrik_non_pln)}</td>
+            <td class="p-2 border-l font-semibold text-emerald-700">${fmt(r.rumah_sendiri)}</td>
+            <td class="p-2 font-semibold text-slate-600">${fmt(r.rumah_bukan_sendiri)}</td>
           </tr>
         `;
       });
+
+      html += `
+        <tr class="bg-slate-100 font-black text-center border-t-2 border-slate-300 sticky bottom-0">
+          <td colspan="2" class="p-2.5 text-left text-slate-900 uppercase">TOTAL</td>
+          <td class="p-2.5 text-slate-900">${fmt(tot.total_kk)}</td>
+          <td class="p-2 border-l text-emerald-800">${fmt(tot.air_layak)}</td>
+          <td class="p-2 text-rose-700">${fmt(tot.air_tdk_layak)}</td>
+          <td class="p-2 border-l text-emerald-800">${fmt(tot.jamban_layak)}</td>
+          <td class="p-2 text-rose-700">${fmt(tot.jamban_tdk_layak)}</td>
+          <td class="p-2 border-l text-emerald-800">${fmt(tot.listrik_pln)}</td>
+          <td class="p-2 text-rose-700">${fmt(tot.listrik_non_pln)}</td>
+          <td class="p-2 border-l text-emerald-800">${fmt(tot.rumah_sendiri)}</td>
+          <td class="p-2 text-slate-700">${fmt(tot.rumah_bukan_sendiri)}</td>
+        </tr>
+      `;
+
       tbody.innerHTML = html;
     }
 
@@ -3707,12 +3847,57 @@
         return;
       }
 
+      const tot = dataRekapAgregat.reduce((acc, r) => {
+        acc.total_kk += Number(r.total_kk) || 0;
+        acc.jiwa_l += Number(r.jiwa_l) || 0;
+        acc.jiwa_p += Number(r.jiwa_p) || 0;
+        acc.jiwa_total += Number(r.jiwa_total) || 0;
+        acc.baduta += Number(r.baduta) || 0;
+        acc.balita += Number(r.balita) || 0;
+        acc.wus += Number(r.wus) || 0;
+        acc.jkn_ada += Number(r.jkn_ada) || 0;
+        acc.jkn_tidak += Number(r.jkn_tidak) || 0;
+
+        acc.pus += Number(r.pus) || 0;
+        acc.hamil += Number(r.hamil) || 0;
+        acc.mkjp += Number(r.mkjp) || 0;
+        acc.non_mkjp += Number(r.non_mkjp) || 0;
+        acc.total_pa += Number(r.total_pa) || 0;
+        acc.ias += Number(r.ias) || 0;
+        acc.iat += Number(r.iat) || 0;
+        acc.tial += Number(r.tial) || 0;
+        acc.unmet += Number(r.unmet) || 0;
+
+        acc.air_layak += Number(r.air_layak) || 0;
+        acc.air_tdk_layak += Number(r.air_tdk_layak) || 0;
+        acc.jamban_layak += Number(r.jamban_layak) || 0;
+        acc.jamban_tdk_layak += Number(r.jamban_tdk_layak) || 0;
+        acc.listrik_pln += Number(r.listrik_pln) || 0;
+        acc.listrik_non_pln += Number(r.listrik_non_pln) || 0;
+        acc.rumah_sendiri += Number(r.rumah_sendiri) || 0;
+        acc.rumah_bukan_sendiri += Number(r.rumah_bukan_sendiri) || 0;
+        return acc;
+      }, {
+        total_kk: 0, jiwa_l: 0, jiwa_p: 0, jiwa_total: 0,
+        baduta: 0, balita: 0, wus: 0, jkn_ada: 0, jkn_tidak: 0,
+        pus: 0, hamil: 0, mkjp: 0, non_mkjp: 0, total_pa: 0,
+        ias: 0, iat: 0, tial: 0, unmet: 0,
+        air_layak: 0, air_tdk_layak: 0, jamban_layak: 0, jamban_tdk_layak: 0,
+        listrik_pln: 0, listrik_non_pln: 0, rumah_sendiri: 0, rumah_bukan_sendiri: 0
+      });
+
       const rowsDemo = dataRekapAgregat.map((r, i) => ({
         "NO": i + 1, "WILAYAH": r.wilayah, "TOTAL KK": r.total_kk,
         "JIWA LAKI-LAKI": r.jiwa_l, "JIWA PEREMPUAN": r.jiwa_p, "TOTAL JIWA": r.jiwa_total,
         "BADUTA (<2 TH)": r.baduta, "BALITA (<5 TH)": r.balita, "WUS (15-49 TH)": r.wus,
         "MEMILIKI JKN": r.jkn_ada, "TIDAK MEMILIKI JKN": r.jkn_tidak
       }));
+      rowsDemo.push({
+        "NO": "", "WILAYAH": "TOTAL", "TOTAL KK": tot.total_kk,
+        "JIWA LAKI-LAKI": tot.jiwa_l, "JIWA PEREMPUAN": tot.jiwa_p, "TOTAL JIWA": tot.jiwa_total,
+        "BADUTA (<2 TH)": tot.baduta, "BALITA (<5 TH)": tot.balita, "WUS (15-49 TH)": tot.wus,
+        "MEMILIKI JKN": tot.jkn_ada, "TIDAK MEMILIKI JKN": tot.jkn_tidak
+      });
 
       const rowsKB = dataRekapAgregat.map((r, i) => ({
         "NO": i + 1, "WILAYAH": r.wilayah, "TOTAL PUS": r.pus, "SEDANG HAMIL": r.hamil,
@@ -3720,6 +3905,12 @@
         "INGIN ANAK SEGERA (IAS)": r.ias, "INGIN ANAK TUNDA (IAT)": r.iat, "TIDAK INGIN ANAK (TIAL)": r.tial,
         "UNMET NEED (%)": r.pus > 0 ? `${((r.unmet / r.pus) * 100).toFixed(1)}%` : '0%'
       }));
+      rowsKB.push({
+        "NO": "", "WILAYAH": "TOTAL", "TOTAL PUS": tot.pus, "SEDANG HAMIL": tot.hamil,
+        "PESERTA MKJP": tot.mkjp, "PESERTA NON-MKJP": tot.non_mkjp, "TOTAL PESERTA KB (PA)": tot.total_pa,
+        "INGIN ANAK SEGERA (IAS)": tot.ias, "INGIN ANAK TUNDA (IAT)": tot.iat, "TIDAK INGIN ANAK (TIAL)": tot.tial,
+        "UNMET NEED (%)": tot.pus > 0 ? `${((tot.unmet / tot.pus) * 100).toFixed(1)}%` : '0%'
+      });
 
       const rowsLingkungan = dataRekapAgregat.map((r, i) => ({
         "NO": i + 1, "WILAYAH": r.wilayah, "TOTAL KK": r.total_kk,
@@ -3728,6 +3919,13 @@
         "LISTRIK PLN": r.listrik_pln, "BUKAN LISTRIK PLN": r.listrik_non_pln,
         "RUMAH MILIK SENDIRI": r.rumah_sendiri, "RUMAH BUKAN SENDIRI": r.rumah_bukan_sendiri
       }));
+      rowsLingkungan.push({
+        "NO": "", "WILAYAH": "TOTAL", "TOTAL KK": tot.total_kk,
+        "AIR MINUM LAYAK": tot.air_layak, "AIR MINUM TIDAK LAYAK": tot.air_tdk_layak,
+        "JAMBAN SEHAT / SEPTIK": tot.jamban_layak, "JAMBAN TIDAK SEHAT": tot.jamban_tdk_layak,
+        "LISTRIK PLN": tot.listrik_pln, "BUKAN LISTRIK PLN": tot.listrik_non_pln,
+        "RUMAH MILIK SENDIRI": tot.rumah_sendiri, "RUMAH BUKAN SENDIRI": tot.rumah_bukan_sendiri
+      });
 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsDemo), "Rekap_Demografi");
